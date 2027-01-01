@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adopciones</title>
+<meta name="description" content="Perros y gatos que buscan casa. Conocelos y completá el formulario de adopción.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
+
+<script>
+/* ============================================================
+   LO ÚNICO QUE TENÉS QUE COMPLETAR (entre las comillas)
+   ============================================================ */
+const CONFIG = {
+  nombre: "Entre Huellas",   // el nombre de tu página
+  instagram: "entrehuellas.as",                       // tu usuario, sin @
+  aporte: 250000,                      // aporte para cubrir gastos, sin puntos
+  alias: "MANCHA.CLIMA.FOCO",          // alias para donaciones
+  titular: "",                         // a nombre de quién está la cuenta
+  scriptUrl: ""                        // el link que te da Apps Script (termina en /exec)
+};
+
+/* ============================================================
+   PREGUNTAS DEL FORMULARIO
+   Se pueden cambiar, sacar o agregar acá. Las respuestas nuevas
+   aparecen solas en el mail y en la planilla.
+   ============================================================ */
+// a:1 = solo sale en adopción.  tr:1 = solo sale en tránsito.
+const PASOS = [
+  { titulo: "Tus datos", campos: [
+    { k:"nombre", l:"Nombre y apellido", t:"text", req:1, auto:"name" },
+    { k:"edad", l:"Edad", t:"number", req:1, min:18, ayuda:"Tenés que ser mayor de 18." },
+    { k:"whatsapp", l:"WhatsApp", t:"tel", req:1, auto:"tel", ayuda:"Con código de área, sin 0 ni 15. Ej: 1123456789" },
+    { k:"email", l:"Email", t:"email", req:1, auto:"email" },
+    { k:"localidad", l:"Zona o localidad", t:"text", req:1 },
+    { k:"contacto", l:"Otra persona de contacto", t:"text", req:1, ayuda:"Nombre, qué es tuyo y teléfono. Solo por si no logro ubicarte." }
+  ]},
+  { titulo: "Tu hogar", campos: [
+    { k:"vivienda", l:"¿Dónde vivís?", t:"op", o:["Casa","Departamento","PH","Otro"], req:1 },
+    { k:"tenencia", l:"¿Es propia o alquilada?", t:"op", o:["Propia","Alquilada","Otro"], req:1 },
+    { k:"permiten", l:"¿Permiten mascotas?", t:"op", o:["Sí","No","No sé"], req:1, ayuda:"En el contrato, si alquilás, y en el edificio, si es departamento.", si:{ de:["tenencia","vivienda"], ver:r=>r.tenencia==="Alquilada"||r.vivienda==="Departamento" } },
+    { k:"convivientes", l:"¿Con quiénes vivís? ¿Están todos de acuerdo?", t:"area", req:1 },
+    { k:"exterior", l:"¿Tenés patio, balcón o terraza? ¿Cómo está protegido?", t:"area", req:1, ayuda:"Contame si puede escaparse o caerse." },
+    { k:"otras", l:"¿Tenés otras mascotas?", t:"op", o:["Sí","No"], req:1 },
+    { k:"cuales", l:"¿Cuáles? ¿Están castradas y vacunadas? ¿Cómo se llevan con otros animales?", t:"area", req:1, si:{ de:["otras"], ver:r=>r.otras==="Sí" } }
+  ]},
+  { titulo: "Su vida con vos", campos: [
+    { k:"motivo", l:"¿Por qué querés adoptarlo a él o ella?", t:"area", req:1, a:1 },
+    { k:"tiempo", l:"¿Por cuánto tiempo podrías tenerlo en tránsito?", t:"text", req:1, tr:1 },
+    { k:"antes", l:"¿Tuviste mascotas antes? ¿Qué pasó con ellas?", t:"area", req:1 },
+    { k:"entrego", l:"¿Alguna vez regalaste o entregaste una? ¿Por qué?", t:"area", req:1, a:1 },
+    { k:"solo", l:"¿Cuántas horas por día estaría solo y quién lo cuidaría?", t:"area", req:1 },
+    { k:"mudanza", l:"¿Qué harías con él si viajás o te mudás?", t:"area", req:1, a:1 },
+    { k:"adaptacion", l:"¿Qué harías si al principio llora, rompe cosas o hace pis adentro?", t:"area", req:1 },
+    { k:"devolver", l:"¿Qué motivo te haría devolverlo?", t:"area", req:1, a:1 },
+    { k:"gasto", l:"¿Cómo resolverías un gasto veterinario grande?", t:"area", req:1, a:1 }
+  ]},
+  { titulo: "El compromiso", intro:"La adopción no termina cuando llega a tu casa. En las primeras semanas pueden aparecer miedos o conductas nuevas, y adaptarse lleva tiempo y paciencia. No vas a estar solo en eso: me escribís y lo vemos juntos.", campos: [
+    { k:"gastos", l:"¿Te comprometés a cubrir sus gastos veterinarios de por vida?", t:"op", o:["Sí","No"], req:1, a:1, ayuda:"Vacunas, controles, tratamientos y emergencias." },
+    { k:"aporte", l:"¿Aceptás el aporte para cubrir gastos?", t:"op", o:["Sí","No"], req:1, a:1 },
+    { k:"alimento", l:"¿Vas a mantener el alimento indicado y consultarme antes de cambiarlo?", t:"op", o:["Sí","No"], req:1 },
+    { k:"seguimiento", l:"¿Aceptás el seguimiento, con fotos y videos?", t:"op", o:["Sí","No"], req:1 },
+    { k:"compromiso", l:"¿Te comprometés a no regalarlo, venderlo ni entregarlo a nadie, y a avisarme antes de cualquier decisión?", t:"op", o:["Sí, me comprometo","No"], req:1 },
+    { k:"algomas", l:"¿Querés contarme algo más? (opcional)", t:"area" }
+  ]}
+];
+</script>
+
+<style>
+:root{--tinta:#4a2c14;--suave:#765a42;--naranja:#ffc78f;--boton:#ffa64d;--sol:#ffeba6;--sol2:#fff3cc;--collar:#b9491a;--violeta:#6a45bd;--lila:#e3d6fb;--cielo:#fff9ea;--linea:#f3e1c4;--blanco:#fffdf8}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;font:400 17px/1.5 Figtree,system-ui,sans-serif;color:var(--tinta);background:var(--blanco)}
+h1,h2,h3,.tag,.marca{font-family:"Baloo 2",Figtree,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--tinta);outline-offset:3px}
+[hidden]{display:none!important}
+.w{max-width:1080px;margin:0 auto;padding:0 20px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 22px;border:2px solid var(--tinta);border-radius:12px;background:var(--boton);border-color:var(--boton);color:var(--tinta);font-weight:700;text-decoration:none;transition:transform .15s}
+.btn:active{transform:scale(.97)}
+.btn.claro{background:#fff;border-color:#fff;color:var(--violeta)}.hoja .btn.claro,.fila .btn.claro{border-color:#cdbcf3}
+.btn.chico{min-height:44px;padding:6px 14px;font-size:15px}
+.btn:disabled{opacity:.55;cursor:wait}
+
+.logo{width:46px;height:46px;flex:none}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.marca{font-weight:800;font-size:23px;display:flex;align-items:center;gap:10px}
+.top a{color:inherit;font-weight:700;padding:10px 0}
+.acc{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.entrada{position:relative;overflow:hidden;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;
+ background:radial-gradient(60% 34% at 0% 0%,#ffb79e 0 62%,transparent 63%),radial-gradient(70% 30% at 100% 100%,#ffe48c 0 62%,transparent 63%),radial-gradient(44% 20% at 100% 8%,#ffeeb3 0 62%,transparent 63%),radial-gradient(50% 22% at 0% 96%,#e6d9fb 0 62%,transparent 63%),#ffd3a3}
+.entrada h1{position:relative;font-size:clamp(56px,16.5vw,112px);font-weight:800;letter-spacing:-.03em;line-height:.9;text-align:center;pointer-events:none}
+.entrada h1 b{color:var(--collar);font-weight:800}
+.sub{position:relative;display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;margin:12px 0 84px;pointer-events:none}
+.sub::before{content:"";order:1;width:9px;height:9px;border-radius:50%;background:#9277dc}.sub span:last-child{order:2}
+.panel{position:relative;width:min(100%,400px)}
+.vidrio{position:relative;background:#fffaf0;border:2px solid #fff;border-radius:26px;padding:26px 22px 14px;text-align:center}
+.vidrio p{font-size:19px;font-weight:500;line-height:1.4;margin-bottom:18px;text-wrap:balance}
+.vidrio .btn{width:100%;min-height:54px;font-size:18px;margin-bottom:10px;border-radius:16px}.vidrio .btn.claro{background:var(--lila);border-color:var(--lila);color:#4a2c8f}
+.vidrio a:not(.btn){display:inline-block;color:inherit;font-weight:700;padding:10px}
+.vidrio .btn.don{background:var(--sol);border-color:var(--sol)}
+#donar{background:var(--lila)}
+#donar .dos{display:grid;gap:26px 48px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:16px}
+#donar ul{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:8px}
+#donar li{display:flex;gap:14px;align-items:baseline;background:#fff;border-radius:14px;padding:10px 16px}
+#donar li b{font:800 23px/1.1 "Baloo 2",sans-serif;color:var(--collar);min-width:4.2em}
+.cuenta{background:#fff;border-radius:22px;padding:24px;text-align:center;align-self:start}
+.cuenta .al{font:800 30px/1.1 "Baloo 2",sans-serif;overflow-wrap:anywhere;margin:4px 0 6px}
+.cuenta .btn{width:100%;margin:12px 0}
+.asoma{position:absolute;bottom:calc(100% - 30px);width:112px;height:112px;animation:asoma 5s ease-in-out infinite}
+.asoma.p{left:16%}.asoma.g{right:14%;animation-delay:-2.2s}
+@keyframes asoma{0%,100%{transform:translateY(12px) rotate(-3deg)}50%{transform:translateY(-4px) rotate(4deg)}}
+.ojos{transform-box:fill-box;transform-origin:center;animation:ojos 4.5s infinite}
+@keyframes ojos{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+.burb{position:absolute;bottom:0;left:var(--x);width:var(--t);height:var(--t);animation:sube var(--d) linear var(--r) infinite}
+.burb>i{display:block;width:100%;height:100%;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:radial-gradient(circle at 30% 26%,#fff 0 7%,transparent 8%),rgba(255,255,255,.3);animation:mece calc(var(--d)/4) ease-in-out infinite alternate}
+.burb svg{width:100%;height:100%;padding:9%;display:block}
+.burb.pop>i{animation:pop .28s ease-out forwards}
+@keyframes sube{from{transform:translateY(120%)}to{transform:translateY(calc(-100vh - 120%))}}
+@keyframes mece{from{transform:translateX(-14px) rotate(-14deg)}to{transform:translateX(14px) rotate(14deg)}}
+@keyframes pop{to{transform:scale(1.5);opacity:0}}
+@media (prefers-reduced-motion:reduce){.burb,.burb>i,.asoma,.ojos{animation-play-state:paused!important}}
+.demo{background:var(--tinta);color:#fff;padding:10px 0;font-size:15px}
+
+section{padding:48px 0}
+h2{font-size:clamp(28px,6vw,42px);font-weight:800;letter-spacing:-.02em}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 24px}
+.filtros button{min-height:44px;padding:6px 18px;border-radius:12px;border:2px solid var(--linea);background:#fff;font-weight:700}
+.filtros button[aria-pressed=true]{border-color:var(--boton);background:var(--boton)}
+.grilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:28px 22px}
+.card{display:flex;flex-direction:column;background:var(--cielo);border-radius:20px;overflow:hidden}
+.esc{position:relative;aspect-ratio:1/1;background:var(--naranja) url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 400 400%22%3E%3Crect width=%22400%22 height=%22400%22 fill=%22%23ffc78f%22/%3E%3Cpath d=%22M0 0h118c6 50-58 62-70 110-8 40 8 92-48 110z%22 fill=%22%23ffae94%22/%3E%3Cpath d=%22M134 0c-8 56-70 56-84 104-12 44 6 70-50 92%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%222%22/%3E%3Cpath d=%22M400 250c-48 8-52 50-64 86-14 40-70 30-92 64h156z%22 fill=%22%23ffeba6%22/%3E%3Cellipse cx=%2246%22 cy=%2262%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2860 46 62%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2241%22 cy=%2246%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2877 41 46%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2258%22 cy=%2250%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2826 58 50%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2262%22 cy=%2266%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%28101 62 66%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2251%22 cy=%2278%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%28122 51 78%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2234%22 cy=%2274%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2839 34 74%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2230%22 cy=%2258%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2823 30 58%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2246%22 cy=%2295%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2817 46 95%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2228%22 cy=%2290%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%285 28 90%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2216%22 cy=%2275%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%28102 16 75%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2213%22 cy=%2257%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%28140 13 57%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2221%22 cy=%2240%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2874 21 40%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2237%22 cy=%2230%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2815 37 30%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2256%22 cy=%2230%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2856 56 30%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2271%22 cy=%2241%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%28133 71 41%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2279%22 cy=%2258%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%28137 79 58%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2276%22 cy=%2276%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2892 76 76%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%2263%22 cy=%2290%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2870 63 90%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22338%22 cy=%22352%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2844 338 352%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22333%22 cy=%22336%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2827 333 336%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22350%22 cy=%22340%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2867 350 340%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22354%22 cy=%22356%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2854 354 356%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22343%22 cy=%22368%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%286 343 368%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22326%22 cy=%22364%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%28164 326 364%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22322%22 cy=%22348%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2866 322 348%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22338%22 cy=%22385%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2869 338 385%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22320%22 cy=%22380%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2849 320 380%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22308%22 cy=%22365%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2842 308 365%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22305%22 cy=%22347%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2879 305 347%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22313%22 cy=%22330%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2874 313 330%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22329%22 cy=%22320%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%28160 329 320%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22348%22 cy=%22320%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2895 348 320%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22363%22 cy=%22331%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2822 363 331%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22371%22 cy=%22348%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%28155 371 348%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22368%22 cy=%22366%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%2886 368 366%29%22 fill=%22%23a88fe8%22/%3E%3Cellipse cx=%22355%22 cy=%22380%22 rx=%223.2%22 ry=%225.0%22 transform=%22rotate%28171 355 380%29%22 fill=%22%23a88fe8%22/%3E%3C/svg%3E") center/cover}
+.foto{width:100%;height:100%;object-fit:cover;display:block;background:var(--sol2)}
+.esc .foto{position:absolute;right:-4%;top:9%;width:78%;height:76%;border-radius:56% 44% 46% 54%/52% 46% 54% 48%}
+.esc .logo{position:absolute;left:6%;top:42%;width:48px;height:48px}
+/* el cartelito con el nombre */
+.placa{position:absolute;left:0;bottom:13%;min-width:70%;max-width:94%;padding:8px 22px 5px 34px;background:#fff;color:var(--collar);border-radius:0 10px 10px 0;font-weight:800;font-size:27px;overflow-wrap:anywhere}
+.placa::before{content:"";position:absolute;left:0;top:-9px;bottom:-9px;width:18px;background:var(--sol);border-radius:0 12px 12px 0}
+.datos{padding:18px;display:flex;flex-direction:column;gap:12px;flex:1}
+.datos .linea{font-weight:700}
+.datos .desc{color:var(--suave);white-space:pre-line}
+.chips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.chips li{background:#fff;border-radius:8px;padding:3px 10px;font-size:14px;font-weight:500}
+.ap{margin-top:auto}.ap a{color:var(--violeta);font-weight:700;padding:8px 4px}
+#aporte .dos{display:grid;gap:26px 48px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:18px}
+#aporte p+p{margin-top:14px}#aporte h2{max-width:16em}
+.monto{font:800 54px/1 "Baloo 2",sans-serif;color:var(--collar)}
+.lleva{background:var(--naranja);border-radius:20px;padding:24px}
+.lleva h3{font-size:25px;margin-bottom:10px}
+.lleva ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.lleva li{background:#fff;border-radius:0 10px 10px 0;border-left:12px solid var(--sol);padding:9px 14px;font-weight:700}
+.reserva{color:var(--collar);font-weight:700}
+.vacio{background:var(--cielo);padding:28px;border-radius:16px}
+
+.pasos{background:var(--sol)}
+.pasos ol{margin:24px 0 0;padding:0;list-style:none;counter-reset:p;display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.pasos li{counter-increment:p}
+.pasos li::before{content:counter(p);font:800 34px/1 "Baloo 2",sans-serif;color:var(--collar)}
+.pasos h3{font-size:21px;margin:8px 0 6px}
+.finales{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;margin-top:22px}
+#finales{background:#ffe6cc}
+.finales figure{margin:0;background:#fff3e2;border-radius:16px;overflow:hidden}
+.finales .foto{aspect-ratio:1/1;height:auto}
+.finales figcaption{background:var(--lila);padding:9px 14px 7px;font:800 21px/1.05 "Baloo 2",sans-serif;color:#53329f}
+.finales small{display:block;font:500 15px/1.3 Figtree,sans-serif}
+footer{background:var(--naranja);padding:32px 0}
+footer .w{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between;align-items:center}
+footer a,footer button{color:inherit;background:none;border:0;padding:10px 0;text-decoration:underline}
+
+/* formulario y panel */
+.hoja{max-width:640px;margin:0 auto;padding:20px 20px 60px}
+.volver{background:none;border:0;padding:12px 0;font-weight:700;text-decoration:underline}
+.hoja h1{font-size:34px;font-weight:800;letter-spacing:-.02em;margin:8px 0 8px}
+.prog{height:14px;background:var(--linea);border-radius:7px;margin:20px 0 8px;overflow:hidden}
+.prog i{display:block;height:100%;border-radius:7px;background:var(--boton);transition:width .25s}
+.hoja h2{font-size:25px;margin:18px 0 4px}
+.campo{margin:20px 0 0;border:0;padding:0;min-width:0}
+.campo>label,.campo>legend{font-weight:700;display:block;padding:0;margin-bottom:6px}
+.ayuda{font-size:15px;color:var(--suave);margin-bottom:6px}
+.campo input:not([type=radio]):not([type=checkbox]),.campo select,.campo textarea{width:100%;min-height:50px;padding:11px 14px;border:2px solid var(--linea);border-radius:12px;background:#fff}
+.campo textarea{min-height:96px;resize:vertical}
+.ops{display:flex;flex-wrap:wrap;gap:8px}
+.ops label{position:relative;display:flex;align-items:center;min-height:48px;padding:8px 16px;border:2px solid var(--linea);border-radius:12px;font-weight:500;cursor:pointer}
+.ops input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.ops label:has(:checked){border-color:var(--boton);background:var(--sol)}
+.ops label:has(:focus-visible){outline:3px solid var(--tinta);outline-offset:2px}
+.err{color:#b3202c;font-weight:700;font-size:15px;margin-top:6px}
+.mal input:not([type=radio]),.mal textarea,.mal .ops label{border-color:#b3202c!important}
+.nav{display:flex;gap:12px;margin-top:30px}.nav .btn{flex:1}
+.trampa{position:absolute;left:-9999px}
+.nota{font-size:15px;color:var(--suave);margin-top:16px}
+.ok{background:var(--cielo);border-radius:16px;padding:26px;margin-top:20px}
+.fila{display:grid;grid-template-columns:72px 1fr;gap:14px;padding:16px 0;border-top:2px solid var(--linea)}
+.fila .mini{width:72px;height:72px;border-radius:12px;overflow:hidden}.mini .foto{height:100%}
+.fila .b{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.fila select{min-height:44px;border:2px solid var(--linea);border-radius:12px;padding:4px 10px;background:#fff}
+.aviso{position:fixed;left:16px;right:16px;bottom:16px;max-width:440px;margin:0 auto;background:var(--tinta);color:#fff;border-radius:12px;padding:14px 18px;font-weight:500;z-index:9}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<main id="inicio">
+  <div class="demo" id="demo" hidden><div class="w">Vista de prueba: los animales son de ejemplo y el formulario todavía no envía.</div></div>
+  <header class="entrada" id="entrada">
+    <div id="burbujas" aria-hidden="true"></div>
+    <h1>Entre <b>Huellas</b></h1>
+    <p class="sub"><span>Adopciones</span><span>GBA Pilar</span></p>
+    <div class="panel"><div id="asoman" aria-hidden="true"></div><div class="vidrio">
+      <p>Hola, soy Agustina y tengo locura por los animales. ¿Me ayudás a encontrarles casa?</p>
+      <a class="btn" href="#animales">Quiero adoptar</a>
+      <button class="btn claro" data-form="transito">Ofrecer tránsito</button>
+      <a class="btn don" href="#donar">Quiero donar</a>
+      <a data-ig hidden target="_blank" rel="noopener">Ver Instagram</a>
+    </div></div>
+  </header>
+
+  <section id="animales"><div class="w">
+    <h2>Buscan casa</h2>
+    <div class="filtros" role="group" aria-label="Filtrar">
+      <button data-f="" aria-pressed="true">Todos</button><button data-f="Perro" aria-pressed="false">Perros</button><button data-f="Gato" aria-pressed="false">Gatos</button>
+    </div>
+    <div class="grilla" id="grilla" aria-live="polite"><p>Cargando…</p></div>
+  </div></section>
+
+  <section class="pasos"><div class="w">
+    <h2>Cómo es la adopción</h2>
+    <ol>
+      <li><h3>Completás el formulario</h3><p>Son unos minutos. Me ayuda a saber si van a estar bien juntos.</p></li>
+      <li><h3>Hablamos por WhatsApp</h3><p>Leo todas las respuestas y coordinamos para que se conozcan.</p></li>
+      <li><h3>Te confirmo y hacés el aporte</h3><p>Si es un sí, hacés la transferencia y coordinamos si lo pasás a buscar o te lo llevo.</p></li>
+      <li><h3>Se va a casa</h3><p>Después te pido fotos y novedades para saber cómo se adapta.</p></li>
+    </ol>
+  </div></section>
+
+  <section id="aporte"><div class="w">
+    <h2>Tu aporte ayuda a dos: a él y al próximo</h2>
+    <div class="dos"><div>
+      <p>Antes de conocerte, cada uno necesitó que alguien lo levantara, lo llevara al veterinario y lo cuidara hasta estar listo para tener una familia. Ese camino lo hago a pulmón, y cada paso tiene un costo.</p>
+      <p>Por eso te pido un aporte de</p>
+      <p class="monto" data-aporte></p>
+      <p>No es un precio, porque una vida no lo tiene. Cubre la veterinaria, las vacunas y todo lo que se lleva puesto, para que llegue sano y cuidado a tu casa.</p>
+      <p><b>Y hace algo más: abre lugar para el próximo.</b> Gracias a tu aporte, cuando aparezca otro que necesite ayuda, voy a poder decirle que sí.</p>
+      <p>Se hace por transferencia, una vez que completaste el formulario y te confirmé la adopción. Después coordinamos si lo pasás a buscar o te lo llevo.</p>
+    </div><div class="lleva"><h3>Llega a tu casa con</h3><ul>
+      <li>Castración hecha</li><li>Consulta veterinaria</li><li>3 vacunas</li><li>Desparasitación</li><li>Pipeta</li><li>Chapita identificatoria</li><li>Collar y correa</li>
+    </ul></div></div>
+  </div></section>
+
+  <section id="donar"><div class="w">
+    <h2>¿No podés adoptar? También podés salvar a uno</h2>
+    <div class="dos"><div>
+      <p>Cada peso va para los que todavía están esperando. No importa el monto: todo suma.</p>
+      <ul><li><b>$15.000</b>Una pipeta o una desparasitación</li><li><b>$40.000</b>Una vacuna</li><li><b>$50.000</b>Una consulta veterinaria</li></ul>
+    </div><div class="cuenta">
+      <p>Alias para transferir (BBVA)</p><p class="al" data-alias></p><p data-titular hidden></p>
+      <button class="btn" id="copiar">Copiar alias</button>
+      <p>Si querés, mandame el comprobante por Instagram y te cuento a quién ayudaste.</p>
+    </div></div>
+  </div></section>
+
+  <section id="finales" hidden><div class="w"><h2>Ya tienen familia</h2><div class="finales" id="gfin"></div></div></section>
+
+  <footer><div class="w"><span data-nombre></span><a data-ig hidden target="_blank" rel="noopener">Escribime por Instagram</a><button id="entrar">Administrar</button></div></footer>
+</main>
+
+<main id="vform" class="hoja" hidden></main>
+<main id="vadmin" class="hoja" hidden></main>
+<div class="aviso" id="aviso" role="status" hidden></div>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DEMO=!CONFIG.scriptUrl;
+const guardar=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+const leer=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+let animales=[], filtro="", clave=leer("adop_clave")||"";
+
+const LOGO='<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" d="M32 4 3 30l4 5 5-4v26c0 2 1 3 3 3h34c2 0 3-1 3-3V31l5 4 4-5-9-8V9h-8v6z"/><g fill="var(--pata,#ffc78f)"><ellipse cx="21" cy="37" rx="3.6" ry="5" transform="rotate(-24 21 37)"/><ellipse cx="28" cy="31" rx="3.7" ry="5.4" transform="rotate(-8 28 31)"/><ellipse cx="36" cy="31" rx="3.7" ry="5.4" transform="rotate(8 36 31)"/><ellipse cx="43" cy="37" rx="3.6" ry="5" transform="rotate(24 43 37)"/><path d="M32 39c6 0 11 6 11 10 0 5-6 5-11 4-5 1-11 1-11-4 0-4 5-10 11-10z"/></g></svg>';
+const EJEMPLOS=[
+ {id:"e1",nombre:"Luna",tipo:"Perro",sexo:"Hembra",edad:"2 años",tamano:"Mediano",zona:"Pilar",descripcion:"Tranquila y muy compañera. Camina bien con correa.",castrado:"si",vacunado:"si",perros:"si",chicos:"si",estado:"Disponible",c:"#8a5a3b"},
+ {id:"e2",nombre:"Milo",tipo:"Gato",sexo:"Macho",edad:"5 meses",tamano:"Chico",zona:"Del Viso",descripcion:"Juega todo el día y después duerme arriba tuyo.",vacunado:"si",gatos:"si",estado:"Disponible",c:"#e08a2e"},
+ {id:"e3",nombre:"Toto",tipo:"Perro",sexo:"Macho",edad:"6 años",tamano:"Grande",zona:"Pilar",descripcion:"Necesita patio cerrado. Mejor como único perro.",castrado:"si",vacunado:"si",chicos:"si",estado:"Reservado",c:"#3d4250"},
+ {id:"e4",nombre:"Nina",tipo:"Gato",sexo:"Hembra",edad:"3 años",tamano:"Chico",zona:"Pilar",castrado:"si",estado:"Adoptado",c:"#70757f"}
+];
+
+function dibujo(a){ // cuando todavía no hay foto
+  const c=/^#[0-9a-f]{6}$/i.test(a.c||"")?a.c:"#8a5a3b", gato=a.tipo==="Gato";
+  const orejas=gato?`<path d="M58 92 62 38 98 66zM142 92 138 38 102 66z" fill="${c}"/>`:`<path d="M60 66C34 60 28 100 40 126c14 4 24-16 28-40zM140 66c26-6 32 34 20 60-14 4-24-16-28-40z" fill="${c}"/>`;
+  return `<svg class="foto" viewBox="0 0 200 200" role="img" aria-label="${esc(a.nombre)}, sin foto todavía"><rect width="200" height="200" fill="#ffe9a8"/><path d="M50 200c0-40 22-54 50-54s50 14 50 54z" fill="${c}"/>${orejas}<ellipse cx="100" cy="102" rx="46" ry="44" fill="${c}"/><ellipse cx="100" cy="122" rx="${gato?20:25}" ry="${gato?14:20}" fill="#fff"/><circle cx="82" cy="96" r="5.5" fill="#4a2c14"/><circle cx="118" cy="96" r="5.5" fill="#4a2c14"/><path d="M${gato?"95 114h10l-5 6":"91 110h18l-9 10"}z" fill="#4a2c14"/><path d="M100 ${gato?120:118}v6m-8 4q8 5 8-4 0 9 8 4" stroke="#4a2c14" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>`;
+}
+/* ---------- entrada: animalitos en burbujas ---------- */
+function carita(t,c,m="#fff"){
+  const g=t==="g",o="#3b2413";
+  return `<svg viewBox="0 0 100 100">${g?`<path d="M20 48 21 12 46 27zM80 48 79 12 54 27z" fill="${c}" stroke="${c}" stroke-width="5" stroke-linejoin="round"/><path d="M26 34 26 20 37 27zM74 34 74 20 63 27z" fill="#ffb9a8"/>`:""}
+  <ellipse cx="50" cy="55" rx="35" ry="31" fill="${c}"/>${g?`<path d="M50 24v12M41 26l2 9M59 26l-2 9" stroke="${o}" stroke-opacity=".25" stroke-width="3.5" stroke-linecap="round"/>`:`<path d="M50 24c-7 12-7 26 0 34 7-8 7-22 0-34z" fill="${m}"/><path d="M27 29C8 27 5 52 13 69c12 2 19-16 20-34zM73 29c19-2 22 23 14 40-12 2-19-16-20-34z" fill="${c}"/><path d="M27 29C8 27 5 52 13 69c12 2 19-16 20-34zM73 29c19-2 22 23 14 40-12 2-19-16-20-34z" fill="${o}" opacity=".2"/>`}
+  <ellipse cx="50" cy="68" rx="${g?14:17}" ry="${g?10:13}" fill="${m}"/><g fill="#ff9f8e" opacity=".65"><circle cx="27" cy="64" r="5"/><circle cx="73" cy="64" r="5"/></g>
+  <g class="ojos"><circle cx="36" cy="53" r="5" fill="${o}"/><circle cx="64" cy="53" r="5" fill="${o}"/><circle cx="37.8" cy="51" r="1.7" fill="#fff"/><circle cx="65.8" cy="51" r="1.7" fill="#fff"/></g>
+  ${g?"":`<path d="M45 72h10v6a5 5 0 0 1-10 0z" fill="#ff8f86"/>`}<path d="M${g?"46 62h8l-4 5":"43 60h14l-7 8"}z" fill="${o}" stroke="${o}" stroke-width="2" stroke-linejoin="round"/><path d="M50 ${g?67:68}v2m-8 1q5 5 8-1 3 6 8 1" fill="none" stroke="${o}" stroke-width="2.4" stroke-linecap="round"/>
+  ${g?`<path d="M30 66 14 63M30 70 15 73M70 66 86 63M70 70 85 73" stroke="${o}" stroke-opacity=".45" stroke-width="1.8" stroke-linecap="round"/>`:""}</svg>`;
+}
+const COSAS={huella:'<svg viewBox="0 0 100 100" fill="#e88a4a"><ellipse cx="22" cy="46" rx="9" ry="13" transform="rotate(-24 22 46)"/><ellipse cx="40" cy="27" rx="9.5" ry="14"/><ellipse cx="61" cy="27" rx="9.5" ry="14"/><ellipse cx="79" cy="46" rx="9" ry="13" transform="rotate(24 79 46)"/><path d="M50 48c15 0 27 15 27 26 0 12-15 12-27 9-12 3-27 3-27-9 0-11 12-26 27-26z"/></svg>',
+  hueso:'<svg viewBox="0 0 100 100"><path transform="rotate(-30 50 50)" d="M28 42a11 11 0 1 0-14 8 11 11 0 1 0 14 8h44a11 11 0 1 0 14-8 11 11 0 1 0-14-8z" fill="#fffaf0" stroke="#e9b98a" stroke-width="3"/></svg>',
+  corazon:'<svg viewBox="0 0 100 100"><path d="M50 84C12 58 14 24 34 22c9 0 14 6 16 12 2-6 7-12 16-12 20 2 22 36-16 62z" fill="#b59cf0"/></svg>'};
+(function(){
+  const A=[["p","#c98a56"],["g","#f6a04d"],["p","#7a6a62"],["g","#a7a3ad"],["p","#f0cf97"],["g","#6f6570"],["p","#a9683f"]].map(x=>carita(...x));
+  const L=[[A[0],4,82],[COSAS.huella,26,44],[A[1],72,86],[A[2],44,70],[COSAS.corazon,88,40],["",16,22],[A[3],12,74],[COSAS.hueso,60,54],[A[4],80,78],["",52,18],[A[5],30,66],[COSAS.huella,92,38],["",68,26],[A[6],58,80],["",36,16],[COSAS.corazon,8,36],["",84,20],[COSAS.hueso,38,46],["",96,16],["",2,26]];
+  $("#burbujas").innerHTML=L.map((b,i)=>{const d=20+(i*7)%13;return `<div class="burb" style="--x:calc(${b[1]}% - ${b[2]/2}px);--t:${b[2]}px;--d:${d}s;--r:-${(d*((i*0.381966+.07)%1)).toFixed(1)}s"><i>${b[0]}</i></div>`}).join("");
+  $("#asoman").innerHTML=`<div class="asoma p">${carita("p","#c98a56")}</div><div class="asoma g">${carita("g","#f6a04d")}</div>`;
+  $("#burbujas").addEventListener("pointerdown",e=>{const b=e.target.closest(".burb");if(!b||b.classList.contains("pop"))return;b.classList.add("pop");setTimeout(()=>b.classList.remove("pop"),2600)});
+})();
+const foto=a=>/^https:\/\//.test(a.foto||"")?`<img class="foto" src="${esc(a.foto)}" alt="${esc(a.nombre)}" loading="lazy" referrerpolicy="no-referrer">`:dibujo(a);
+
+async function api(datos){
+  const r=await fetch(CONFIG.scriptUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(datos)});
+  const j=await r.json(); if(!j.ok){const e=new Error(j.error||"No se pudo completar");e.servidor=1;throw e} return j;
+}
+function avisar(t){const a=$("#aviso");a.textContent=t;a.hidden=false;clearTimeout(avisar.t);avisar.t=setTimeout(()=>a.hidden=true,4500)}
+function ver(id){["inicio","vform","vadmin"].forEach(v=>$("#"+v).hidden=v!==id);scrollTo({top:0,behavior:"instant"})}
+
+async function cargar(){
+  if(DEMO){animales=EJEMPLOS}
+  else try{const r=await fetch(CONFIG.scriptUrl);const j=await r.json();if(!j.ok)throw 0;animales=j.animales}
+  catch(e){$("#grilla").innerHTML='<p class="vacio">No se pudieron cargar los animales. Revisá la conexión y volvé a abrir la página.</p>';return false}
+  pintar();return true;
+}
+function pintar(){
+  const vis=animales.filter(a=>["Disponible","Reservado"].includes(a.estado)&&(!filtro||a.tipo===filtro)).sort((a,b)=>(a.estado==="Reservado")-(b.estado==="Reservado"));
+  $("#grilla").innerHTML=vis.length?vis.map(a=>{
+    const ch=[["castrado","Castrado/a"],["vacunado","Vacunado/a"],["perros","Va con perros"],["gatos","Va con gatos"],["chicos","Va con chicos"]].filter(x=>a[x[0]]==="si");
+    return `<article class="card" id="a-${esc(a.id)}"><div class="esc">${foto(a)}${LOGO}<h3 class="placa">${esc(a.nombre)}</h3></div><div class="datos">
+    ${[a.sexo,a.edad,a.tamano,a.zona].some(Boolean)?`<p class="linea">${[a.sexo,a.edad,a.tamano&&"tamaño "+a.tamano.toLowerCase(),a.zona].filter(Boolean).map(esc).join(", ")}</p>`:""}
+    ${a.descripcion?`<p class="desc">${esc(a.descripcion)}</p>`:""}${ch.length?`<ul class="chips">${ch.map(x=>`<li>${x[1]}</li>`).join("")}</ul>`:""}
+    <p class="ap">Aporte: <b>${aporteDe(a)}</b> <a href="#aporte">Qué cubre</a></p>
+    ${a.estado==="Reservado"?'<p class="reserva">Reservado: ya está conociendo a una familia</p>':`<button class="btn" data-form="${esc(a.id)}">Quiero adoptar a ${esc(a.nombre)}</button>`}</div></article>`}).join("")
+    :'<p class="vacio">Ahora no hay animales acá. Seguime en Instagram para enterarte de los próximos.</p>';
+  const fin=animales.filter(a=>a.estado==="Adoptado").slice(0,12);
+  $("#finales").hidden=!fin.length;
+  $("#gfin").innerHTML=fin.map(a=>`<figure>${foto(a)}<figcaption>${esc(a.nombre)}<small>${a.sexo==="Hembra"?"Adoptada":"Adoptado"}</small></figcaption></figure>`).join("");
+}
+
+/* ---------- formulario ---------- */
+let F={};
+function abrirForm(id){
+  const a=animales.find(x=>x.id===id);
+  F={tipo:id==="transito"?"Tránsito":"Adopción",animal:a?a.nombre:"",animalId:a?a.id:"",paso:0,aporte:aporteDe(a),r:{}};
+  try{F.r=JSON.parse(leer("adop_borrador"))||{}}catch(e){}
+  pintarPaso();ver("vform");
+}
+const visible=c=>!(c.a&&F.tipo==="Tránsito")&&!(c.tr&&F.tipo!=="Tránsito")&&(!c.si||c.si.ver(F.r));
+const plata=n=>"$"+Number(n).toLocaleString("es-AR");
+const aporteDe=a=>plata(Number(a&&a.aporte)||CONFIG.aporte);
+function campoHTML(c){
+  const v=F.r[c.k]||"",id="c-"+c.k,tx=c.k==="aporte"?`Son ${F.aporte}, por transferencia, una vez que te confirmo la adopción.`:c.ayuda,ay=tx?`<p class="ayuda" id="${id}-a">${tx}</p>`:"",d=tx?`aria-describedby="${id}-a"`:"";
+  if(c.t==="op")return `<fieldset class="campo" data-k="${c.k}"><legend>${c.l}</legend>${ay}<div class="ops">${c.o.map(o=>`<label><input type="radio" name="${c.k}" value="${o}" ${v===o?"checked":""}>${o}</label>`).join("")}</div></fieldset>`;
+  return `<div class="campo" data-k="${c.k}"><label for="${id}">${c.l}</label>${ay}${c.t==="area"?`<textarea id="${id}" name="${c.k}" maxlength="1200" ${d}>${esc(v)}</textarea>`:`<input id="${id}" name="${c.k}" type="${c.t}" maxlength="150" value="${esc(v)}" ${c.auto?`autocomplete="${c.auto}"`:""} ${c.t==="number"?'inputmode="numeric"':""} ${d}>`}</div>`;
+}
+function pintarPaso(){
+  const p=PASOS[F.paso],n=PASOS.length;
+  $("#vform").innerHTML=`<button class="volver" data-inicio>Volver a los animales</button>
+  <h1>${F.tipo==="Tránsito"?"Ofrecer tránsito":"Quiero adoptar a "+esc(F.animal)}</h1>
+  ${F.tipo==="Tránsito"?"<p>Un tránsito es cuidar a un animal en tu casa hasta que encuentre familia.</p>":""}
+  <div class="prog"><i style="width:${(F.paso+1)/n*100}%"></i></div><p class="ayuda">Paso ${F.paso+1} de ${n}</p>
+  ${F.paso===0&&F.tipo!=="Tránsito"?"<p>Gracias por querer adoptar. Es un compromiso de por vida, por eso te pregunto varias cosas: quiero conocerte y saber si van a estar bien juntos. Tomate unos minutos. Si cortás, lo que escribiste queda guardado en este celular.</p>":""}
+  <form novalidate><h2>${p.titulo}</h2>${p.intro&&F.tipo!=="Tránsito"?`<p>${p.intro}</p>`:""}${p.campos.filter(visible).map(campoHTML).join("")}
+  <label class="trampa" aria-hidden="true">No completar<input name="web" tabindex="-1" autocomplete="off"></label>
+  ${F.paso===n-1?'<p class="nota">Tus datos los recibe solamente Agustina. No se publican.</p>':""}
+  <div class="nav">${F.paso?'<button type="button" class="btn claro" data-atras>Atrás</button>':""}<button class="btn">${F.paso===n-1?"Enviar formulario":"Siguiente"}</button></div><p class="err" id="errgral" role="alert"></p></form>`;
+  $("#vform form").onsubmit=seguir;
+}
+$("#vform").addEventListener("input",e=>{
+  const t=e.target;if(!t.name)return;
+  if(t.name==="web"){F.web=t.value;return}
+  F.r[t.name]=t.value;guardar("adop_borrador",JSON.stringify(F.r));
+  const c=t.closest(".campo");c.classList.remove("mal");$(".err",c)?.remove();
+  if(t.type==="radio"&&PASOS[F.paso].campos.some(x=>x.si&&x.si.de.includes(t.name))){pintarPaso();$(`#vform input[name="${t.name}"]:checked`).focus({preventScroll:true})}
+});
+function error(c){
+  const v=(F.r[c.k]||"").trim();
+  if(!v)return c.req?"Falta completar esta respuesta.":"";
+  if(c.t==="email"&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))return "Revisá el email, parece incompleto.";
+  if(c.t==="tel"&&v.replace(/\D/g,"").length<10)return "Revisá el número: faltan dígitos.";
+  if(c.min&&!(+v>=c.min&&+v<=110))return "Tenés que ser mayor de "+c.min+".";
+  return "";
+}
+async function seguir(e){
+  e.preventDefault();let primero;
+  $$("#vform .err:not(#errgral)").forEach(x=>x.remove());
+  PASOS[F.paso].campos.filter(visible).forEach(c=>{const m=error(c);if(m){const d=$(`[data-k="${c.k}"]`);d.classList.add("mal");d.insertAdjacentHTML("beforeend",`<p class="err">${m}</p>`);primero=primero||d}});
+  if(primero){$("input,textarea",primero).focus({preventScroll:true});primero.scrollIntoView({block:"center"});return}
+  if(F.paso<PASOS.length-1){F.paso++;pintarPaso();scrollTo(0,0);return}
+  const b=$("#vform .nav .btn:last-child");b.disabled=true;b.textContent="Enviando…";
+  const respuestas=PASOS.flatMap(p=>p.campos).filter(c=>visible(c)&&F.r[c.k]).map(c=>[c.l,F.r[c.k].trim()+(c.k==="aporte"?" ("+F.aporte+")":"")]).filter(x=>x[1]);
+  try{
+    if(!DEMO)await api({accion:"formulario",tipo:F.tipo,animal:F.animal,animalId:F.animalId,nombre:F.r.nombre,email:F.r.email,whatsapp:F.r.whatsapp,localidad:F.r.localidad,web:F.web||"",respuestas});
+    if(!DEMO)guardar("adop_borrador",null);
+    $("#vform").innerHTML=`<div class="ok"><h1>${DEMO?"Así se va a ver":"Recibí tu formulario"}</h1><p>${DEMO?"Es una prueba: no se envió nada todavía.":"Gracias, "+esc(F.r.nombre)+". Lo leo y te escribo por WhatsApp."}</p><div class="nav"><button class="btn" data-inicio>Volver a los animales</button></div></div>`;scrollTo(0,0);
+  }catch(x){b.disabled=false;b.textContent="Enviar formulario";$("#errgral").textContent=x.servidor?x.message:"No se pudo enviar. Revisá la conexión y probá de nuevo: tus respuestas siguen acá."}
+}
+
+/* ---------- administrar ---------- */
+let fotoNueva="";
+function abrirAdmin(){ver("vadmin");(clave||DEMO)?panel():login()}
+function login(m=""){
+  $("#vadmin").innerHTML=`<button class="volver" data-inicio>Volver</button><h1>Administrar</h1><form><div class="campo"><label for="clave">Clave</label><input id="clave" type="password" autocomplete="current-password" required></div><p class="err" role="alert">${esc(m)}</p><div class="nav"><button class="btn">Entrar</button></div></form>`;
+  $("#vadmin form").onsubmit=async e=>{e.preventDefault();const b=$("#vadmin .nav .btn");b.disabled=true;const c=$("#clave").value;
+    try{await api({accion:"entrar",clave:c});clave=c;guardar("adop_clave",c);panel()}catch(x){login(x.servidor?x.message:"No se pudo conectar. Probá de nuevo.")}};
+}
+function panel(a={}){
+  fotoNueva="";const ops=(k,o)=>`<div class="ops">${o.map(x=>`<label><input type="radio" name="${k}" value="${x}" ${(a[k]||o[0])===x?"checked":""}>${x}</label>`).join("")}</div>`;
+  const tx=(k,l,ay="")=>`<div class="campo"><label for="p-${k}">${l}</label><input id="p-${k}" name="${k}" maxlength="80" value="${esc(a[k])}" placeholder="${ay}" ${k==="nombre"?"required":""}></div>`;
+  $("#vadmin").innerHTML=`<button class="volver" data-inicio>Ver la página</button><h1>${a.id?"Editar a "+esc(a.nombre):"Cargar un animal"}</h1>
+  <form><div class="campo"><label for="p-foto">Foto</label><input id="p-foto" type="file" accept="image/*"><div class="mini" id="prev" style="width:140px;margin-top:10px;border-radius:12px;overflow:hidden" ${a.foto?"":"hidden"}>${a.foto?foto(a):""}</div></div>
+  ${tx("nombre","Nombre")}<fieldset class="campo"><legend>Es</legend>${ops("tipo",["Perro","Gato"])}</fieldset><fieldset class="campo"><legend>Sexo</legend>${ops("sexo",["Hembra","Macho"])}</fieldset>
+  ${tx("edad","Edad","Ej: 2 años")}<fieldset class="campo"><legend>Tamaño</legend>${ops("tamano",["Chico","Mediano","Grande"])}</fieldset>${tx("zona","Zona","Ej: Pilar")}
+  <div class="campo"><label for="p-ap">Aporte en pesos</label><p class="ayuda" id="ap-a">Sin puntos. Cambialo solo si este animal tiene otro monto.</p><input id="p-ap" name="aporte" type="number" inputmode="numeric" min="0" aria-describedby="ap-a" value="${esc(Number(a.aporte)||CONFIG.aporte)}"></div>
+  <div class="campo"><label for="p-d">Cómo es</label><textarea id="p-d" name="descripcion" maxlength="600">${esc(a.descripcion)}</textarea></div>
+  <fieldset class="campo"><legend>Marcá lo que corresponda</legend><div class="ops">${[["castrado","Castrado/a"],["vacunado","Vacunado/a"],["perros","Va con perros"],["gatos","Va con gatos"],["chicos","Va con chicos"]].map(x=>`<label><input type="checkbox" name="${x[0]}" value="si" ${a[x[0]]==="si"?"checked":""}>${x[1]}</label>`).join("")}</div></fieldset>
+  <p class="err" role="alert"></p><div class="nav">${a.id?'<button type="button" class="btn claro" data-nuevo>Cancelar</button>':""}<button class="btn">${a.id?"Guardar cambios":"Publicar"}</button></div></form>
+  <h2 style="margin-top:44px">Cargados</h2>${animales.map(x=>`<div class="fila"><div class="mini">${foto(x)}</div><div><b>${esc(x.nombre)}</b><div class="b"><select data-estado="${esc(x.id)}" aria-label="Estado de ${esc(x.nombre)}">${["Disponible","Reservado","Adoptado","Oculto"].map(s=>`<option ${s===x.estado?"selected":""}>${s}</option>`).join("")}</select><button class="btn claro chico" data-editar="${esc(x.id)}">Editar</button><button class="btn claro chico" data-link="${esc(x.id)}">Copiar link</button></div></div></div>`).join("")||"<p>Todavía no cargaste ninguno.</p>"}
+  ${DEMO?"":'<button class="volver" data-salir>Cerrar sesión</button>'}`;
+  if(!DEMO)traerTodos(a);
+  $("#p-foto").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{fotoNueva=await achicar(f);$("#prev").hidden=false;$("#prev").innerHTML=`<img class="foto" alt="Vista previa" src="${fotoNueva}">`}catch(x){fotoNueva="";e.target.value="";avisar("No se pudo leer esa foto. Probá con otra o con una captura.")}};
+  $("#vadmin form").onsubmit=async e=>{e.preventDefault();
+    if(DEMO){avisar("Vista de prueba: todavía no guarda.");return}
+    const b=$("#vadmin .nav .btn:last-child"),t=b.textContent;b.disabled=true;b.textContent="Guardando…";
+    const d=Object.fromEntries(new FormData(e.target));delete d[""];if(a.id)d.id=a.id;
+    try{const j=await api({accion:"guardar",clave,animal:d,foto:fotoNueva});panel.ult=j.animales;animales=j.animales;pintar();panel();scrollTo(0,0);avisar("Listo, "+d.nombre+" ya está guardado.")}
+    catch(x){b.disabled=false;b.textContent=t;$("#vadmin form .err").textContent=x.servidor?x.message:"No se pudo guardar. Revisá la conexión y probá de nuevo."}};
+}
+async function traerTodos(a){ // trae también los ocultos, que el público no ve
+  if(panel.ult)return;
+  try{const j=await api({accion:"entrar",clave});panel.ult=j.animales;animales=j.animales;if(!$("#vadmin").hidden&&!fotoNueva&&!$("#p-nombre")?.value)panel(a)}
+  catch(x){if(x.servidor){clave="";guardar("adop_clave",null);login(x.message)}}
+}
+function achicar(f){return new Promise((ok,mal)=>{const i=new Image(),u=URL.createObjectURL(f);i.onerror=mal;i.onload=()=>{const k=Math.min(1,1200/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.82))};i.src=u})}
+
+$("#vadmin").addEventListener("change",async e=>{const id=e.target.dataset.estado;if(!id)return;if(DEMO){avisar("Vista de prueba: todavía no guarda.");return}
+  const s=e.target,antes=animales.find(x=>x.id===id).estado;s.disabled=true;
+  try{const j=await api({accion:"estado",clave,id,estado:s.value});panel.ult=animales=j.animales;pintar();avisar("Estado actualizado.")}catch(x){s.value=antes;avisar("No se pudo cambiar el estado. Probá de nuevo.")}s.disabled=false});
+document.addEventListener("click",async e=>{const b=e.target.closest("button,a");if(!b)return;const d=b.dataset;
+  if(d.form)abrirForm(d.form);
+  else if("inicio" in d)ver("inicio");
+  else if("atras" in d){F.paso--;pintarPaso();scrollTo(0,0)}
+  else if(d.f!==undefined){filtro=d.f;$$(".filtros button").forEach(x=>x.setAttribute("aria-pressed",x===b));pintar()}
+  else if(b.id==="copiar"){try{await navigator.clipboard.writeText(CONFIG.alias);avisar("Alias copiado. ¡Gracias por ayudar!")}catch(x){prompt("Copiá el alias:",CONFIG.alias)}}
+  else if(b.id==="entrar")abrirAdmin();
+  else if(d.editar){panel(animales.find(x=>x.id===d.editar));scrollTo(0,0)}
+  else if("nuevo" in d)panel();
+  else if("salir" in d){clave="";panel.ult=null;guardar("adop_clave",null);ver("inicio")}
+  else if(d.link){const l=location.href.split(/[?#]/)[0]+"?animal="+encodeURIComponent(d.link);try{await navigator.clipboard.writeText(l);avisar("Link copiado. Pegalo en tu historia de Instagram.")}catch(x){prompt("Copiá el link:",l)}}
+});
+
+document.title=CONFIG.nombre;$$("[data-nombre]").forEach(x=>x.textContent=CONFIG.nombre);
+if(CONFIG.instagram)$$("[data-ig]").forEach(x=>{x.hidden=false;x.href="https://www.instagram.com/"+encodeURIComponent(CONFIG.instagram.replace("@",""))+"/"});
+$("[data-alias]").textContent=CONFIG.alias;if(CONFIG.titular){const t=$("[data-titular]");t.hidden=false;t.textContent="A nombre de "+CONFIG.titular}
+$("[data-aporte]").textContent=plata(CONFIG.aporte);$("#demo").hidden=!DEMO;
+cargar().then(ok=>{const id=new URLSearchParams(location.search).get("animal");if(ok&&id)document.getElementById("a-"+id)?.scrollIntoView({block:"center"})});
+</script>
+</body>
+</html>
